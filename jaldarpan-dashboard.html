@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JalChetna- Government Dashboard</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        .leaflet-container {
+            height: 100%;
+            width: 100%;
+            background: #f0f4f8;
+        }
+        
+        .nav-item {
+            padding: 8px 16px;
+            border-radius: 8px;
+            transition: all 0.2s ease;
+            cursor: pointer;
+        }
+        
+        .nav-item:hover {
+            background-color: #e3f2fd;
+        }
+        
+        .nav-item.active {
+            background-color: #1976d2;
+            color: white;
+        }
+        
+        .stat-card {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            border: 1px solid #e5e7eb;
+            transition: all 0.3s ease;
+        }
+        
+        .stat-card:hover {
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            transform: translateY(-2px);
+        }
+        
+        .progress-bar {
+            height: 4px;
+            border-radius: 2px;
+            overflow: hidden;
+            margin-top: 8px;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            transition: width 0.3s ease;
+        }
+        
+        .icon-container {
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+        }
+        
+        .blue-bg { background-color: #e3f2fd; color: #1976d2; }
+        .red-bg { background-color: #ffebee; color: #d32f2f; }
+        .blue-bg-2 { background-color: #e8f4fd; color: #0277bd; }
+        .green-bg { background-color: #e8f5e8; color: #2e7d32; }
+        
+        .chart-container {
+            height: 300px;
+            position: relative;
+        }
+        
+        .donut-chart-container {
+            height: 400px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        
+        .legend-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+        
+        .map-legend {
+            background: white;
+            padding: 12px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 1000;
+        }
+        
+        .live-indicator {
+            display: inline-flex;
+            align-items: center;
+            background: #e8f5e8;
+            color: #2e7d32;
+            padding: 4px 8px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        
+        .live-dot {
+            width: 6px;
+            height: 6px;
+            background: #2e7d32;
+            border-radius: 50%;
+            margin-right: 6px;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+        
+        .notification-badge {
+            position: absolute;
+            top: -4px;
+            right: -4px;
+            background: #ef4444;
+            color: white;
+            border-radius: 50%;
+            width: 8px;
+            height: 8px;
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div id="dashboard-root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+        
+        const JalDarpanDashboard = () => {
+            const [activeNav, setActiveNav] = useState('Government Dashboard');
+            const [mapInstance, setMapInstance] = useState(null);
+            const [chartInstances, setChartInstances] = useState({});
+            
+            const navigationItems = [
+                { icon: 'fas fa-home', label: 'Government Dashboard', active: true },
+                { icon: 'fas fa-user', label: 'Farmer Portal', active: false },
+                { icon: 'fas fa-exclamation-triangle', label: 'Alerts', active: false },
+                { icon: 'fas fa-clipboard-list', label: 'Schemes', active: false }
+            ];
+            
+            const statsData = [
+                {
+                    title: 'Total Wells Monitored',
+                    value: '15,342',
+                    change: '2.1%',
+                    changeType: 'increase',
+                    icon: 'fas fa-map-marker-alt',
+                    bgClass: 'blue-bg',
+                    progressColor: '#1976d2',
+                    progressWidth: '75%'
+                },
+                {
+                    title: 'Critical Zones',
+                    value: '45',
+                    change: '5.3%',
+                    changeType: 'decrease',
+                    icon: 'fas fa-exclamation-circle',
+                    bgClass: 'red-bg',
+                    progressColor: '#d32f2f',
+                    progressWidth: '30%'
+                },
+                {
+                    title: 'National Average Level',
+                    value: '67.8m',
+                    change: '0.2%',
+                    changeType: 'decrease',
+                    icon: 'fas fa-tint',
+                    bgClass: 'blue-bg-2',
+                    progressColor: '#0277bd',
+                    progressWidth: '85%'
+                },
+                {
+                    title: 'Active Monitoring',
+                    value: '5',
+                    change: '12%',
+                    changeType: 'increase',
+                    icon: 'fas fa-chart-line',
+                    bgClass: 'green-bg',
+                    progressColor: '#2e7d32',
+                    progressWidth: '90%'
+                }
+            ];
+            
+            const alertDistribution = {
+                critical: 45,
+                overexploited: 123,
+                semicritical: 287,
+                safe: 14887
+            };
+            
+            useEffect(() => {
+                // Initialize map
+                const initializeMap = () => {
+                    const mapContainer = document.getElementById('regional-map');
+                    if (mapContainer && !mapContainer._leaflet_id) {
+                        const map = L.map('regional-map', {
+                            center: [20.5937, 78.9629], // Center of India
+                            zoom: 5,
+                            zoomControl: true,
+                            scrollWheelZoom: true
+                        });
+                        
+                        // Add base layer
+                        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+                            maxZoom: 18
+                        }).addTo(map);
+                        
+                        // Add sample markers for different states
+                        const sampleLocations = [
+                            { lat: 28.6139, lng: 77.2090, status: 'critical', name: 'Delhi' },
+                            { lat: 19.0760, lng: 72.8777, status: 'safe', name: 'Mumbai' },
+                            { lat: 13.0827, lng: 80.2707, status: 'semicritical', name: 'Chennai' },
+                            { lat: 22.5726, lng: 88.3639, status: 'overexploited', name: 'Kolkata' },
+                            { lat: 12.9716, lng: 77.5946, status: 'safe', name: 'Bangalore' },
+                            { lat: 17.3850, lng: 78.4867, status: 'semicritical', name: 'Hyderabad' },
+                            { lat: 26.9124, lng: 75.7873, status: 'critical', name: 'Jaipur' },
+                            { lat: 21.1458, lng: 79.0882, status: 'safe', name: 'Nagpur' }
+                        ];
+                        
+                        sampleLocations.forEach(location => {
+                            const colors = {
+                                safe: '#2e7d32',
+                                semicritical: '#ff9800',
+                                overexploited: '#ff5722',
+                                critical: '#d32f2f'
+                            };
+                            
+                            L.circleMarker([location.lat, location.lng], {
+                                color: 'white',
+                                weight: 2,
+                                fillColor: colors[location.status],
+                                fillOpacity: 0.8,
+                                radius: 8
+                            }).addTo(map).bindPopup(`
+                                <div class="p-2">
+                                    <h3 class="font-semibold">${location.name}</h3>
+                                    <p class="text-sm">Status: ${location.status}</p>
+                                </div>
+                            `);
+                        });
+                        
+                        setMapInstance(map);
+                        
+                        // Force map to resize after container is ready
+                        setTimeout(() => {
+                            map.invalidateSize();
+                        }, 100);
+                    }
+                };
+                
+                // Initialize donut chart
+                const initializeDonutChart = () => {
+                    const chartCanvas = document.getElementById('alert-distribution-chart');
+                    if (chartCanvas && !chartInstances.donut) {
+                        const ctx = chartCanvas.getContext('2d');
+                        const chart = new Chart(ctx, {
+                            type: 'doughnut',
+                            data: {
+                                labels: ['Safe', 'Semicritical', 'Overexploited', 'Critical'],
+                                datasets: [{
+                                    data: [
+                                        alertDistribution.safe,
+                                        alertDistribution.semicritical,
+                                        alertDistribution.overexploited,
+                                        alertDistribution.critical
+                                    ],
+                                    backgroundColor: [
+                                        '#2e7d32',
+                                        '#ff9800',
+                                        '#ff5722',
+                                        '#d32f2f'
+                                    ],
+                                    borderWidth: 0,
+                                    cutout: '65%'
+                                }]
+                            },
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                plugins: {
+                                    legend: {
+                                        display: false
+                                    },
+                                    tooltip: {
+                                        backgroundColor: 'rgba(255, 255, 255, 0.95)',
+                                        titleColor: '#1f2937',
+                                        bodyColor: '#374151',
+                                        borderColor: '#e5e7eb',
+                                        borderWidth: 1,
+                                        cornerRadius: 8,
+                                        padding: 12
+                                    }
+                                }
+                            }
+                        });
+                        
+                        setChartInstances(prev => ({ ...prev, donut: chart }));
+                    }
+                };
+                
+                // Initialize trend charts
+                const initializeTrendCharts = () => {
+                    // National Water Level Trends
+                    const trendCanvas = document.getElementById('national-trends-chart');
+                    if (trendCanvas && !chartInstances.trends) {
+                        const ctx = trendCanvas.getContext('2d');
+                        const chart = new Chart(ctx, {
+                            type: 'line',
+                            data: {
+                                labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+                                datasets: [{
+                                    label: 'Water Level',
+                                    data: [65, 68, 70, 72, 69, 66, 64, 67, 69, 71, 70, 68],
+                                    borderColor: '#1976d2',
+                                    backgroundColor: 'rgba(25, 118, 210, 0.1)',
+                                    fill: true,
+                                    tension: 0.4,
+                                    pointRadius: 4,
+                                    pointHoverRadius: 6,
+                                    borderWidth: 3
+                                }]
+                            },
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                plugins: {
+                                    legend: {
+                                        display: false
+                                    }
+                                },
+                                scales: {
+                                    x: {
+                                        grid: {
+                                            display: false
+                                        }
+                                    },
+                                    y: {
+                                        grid: {
+                                            color: 'rgba(0, 0, 0, 0.1)'
+                                        },
+                                        min: 60,
+                                        max: 80
+                                    }
+                                }
+                            }
+                        });
+                        
+                        setChartInstances(prev => ({ ...prev, trends: chart }));
+                    }
+                    
+                    // Regional Performance
+                    const performanceCanvas = document.getElementById('regional-performance-chart');
+                    if (performanceCanvas && !chartInstances.performance) {
+                        const ctx = performanceCanvas.getContext('2d');
+                        const chart = new Chart(ctx, {
+                            type: 'bar',
+                            data: {
+                                labels: ['North', 'South', 'East', 'West', 'Central'],
+                                datasets: [{
+                                    label: 'Performance',
+                                    data: [75, 82, 68, 79, 71],
+                                    backgroundColor: '#1976d2',
+                                    borderRadius: 4,
+                                    maxBarThickness: 40
+                                }]
+                            },
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                plugins: {
+                                    legend: {
+                                        display: false
+                                    }
+                                },
+                                scales: {
+                                    x: {
+                                        grid: {
+                                            display: false
+                                        }
+                                    },
+                                    y: {
+                                        grid: {
+                                            color: 'rgba(0, 0, 0, 0.1)'
+                                        },
+                                        min: 0,
+                                        max: 100
+                                    }
+                                }
+                            }
+                        });
+                        
+                        setChartInstances(prev => ({ ...prev, performance: chart }));
+                    }
+                };
+                
+                // Initialize all components
+                setTimeout(() => {
+                    initializeMap();
+                    initializeDonutChart();
+                    initializeTrendCharts();
+                }, 100);
+                
+            }, []);
+            
+            return (
+                <div className="min-h-screen bg-gray-50">
+                    {/* Header */}
+                    <header className="bg-white border-b border-gray-200 px-6 py-4">
+                        <div className="flex items-center justify-between">
+                            <div className="flex items-center space-x-4">
+                                <div className="flex items-center space-x-2">
+                                    <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
+                                        <i className="fas fa-tint text-white text-sm"></i>
+                                    </div>
+                                    <div>
+                                        <h1 className="text-xl font-bold text-gray-900">JalDarpan</h1>
+                                        <p className="text-xs text-gray-500">Groundwater Evaluation System</p>
+                                    </div>
+                                </div>
+                                
+                                <nav className="flex items-center space-x-2 ml-8">
+                                    {navigationItems.map((item, index) => (
+                                        <div
+                                            key={index}
+                                            className={`nav-item ${item.active ? 'active' : ''}`}
+                                            onClick={() => setActiveNav(item.label)}
+                                        >
+                                            <i className={`${item.icon} mr-2`}></i>
+                                            {item.label}
+                                        </div>
+                                    ))}
+                                </nav>
+                            </div>
+                            
+                            <div className="flex items-center space-x-4">
+                                <div className="relative">
+                                    <i className="fas fa-bell text-gray-600 cursor-pointer"></i>
+                                    <div className="notification-badge"></div>
+                                </div>
+                                <i className="fas fa-cog text-gray-600 cursor-pointer"></i>
+                            </div>
+                        </div>
+                        
+                        <div className="mt-4">
+                            <p className="text-sm text-gray-600">Real-time groundwater monitoring and aquifer health management for CGWB and State Water Departments</p>
+                        </div>
+                    </header>
+                    
+                    {/* Main Content */}
+                    <main className="p-6">
+                        {/* Stats Cards */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                            {statsData.map((stat, index) => (
+                                <div key={index} className="stat-card">
+                                    <div className="flex items-start justify-between mb-4">
+                                        <div>
+                                            <p className="text-sm font-medium text-gray-600 mb-1">{stat.title}</p>
+                                            <div className="flex items-center">
+                                                <span className="text-2xl font-bold text-gray-900">{stat.value}</span>
+                                                <span className={`ml-2 text-sm font-medium ${stat.changeType === 'increase' ? 'text-green-600' : 'text-red-600'}`}>
+                                                    <i className={`fas fa-arrow-${stat.changeType === 'increase' ? 'up' : 'down'} mr-1`}></i>
+                                                    {stat.change}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <div className={`icon-container ${stat.bgClass}`}>
+                                            <i className={stat.icon}></i>
+                                        </div>
+                                    </div>
+                                    <div className="progress-bar bg-gray-100">
+                                        <div 
+                                            className="progress-fill" 
+                                            style={{ 
+                                                width: stat.progressWidth, 
+                                                backgroundColor: stat.progressColor 
+                                            }}
+                                        ></div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                        
+                        {/* Map and Alert Distribution */}
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+                            {/* Regional Overview Map */}
+                            <div className="lg:col-span-2 bg-white rounded-xl border border-gray-200 p-6">
+                                <div className="flex items-center justify-between mb-4">
+                                    <h3 className="text-lg font-semibold text-gray-900">Regional Overview Map</h3>
+                                    <div className="live-indicator">
+                                        <div className="live-dot"></div>
+                                        Live Data
+                                    </div>
+                                </div>
+                                <div className="relative">
+                                    <div id="regional-map" className="h-96 rounded-lg border border-gray-200"></div>
+                                    <div className="map-legend">
+                                        <div className="flex items-center space-x-4 text-sm">
+                                            <div className="flex items-center">
+                                                <div className="w-3 h-3 bg-green-600 rounded-full mr-1"></div>
+                                                <span>Safe</span>
+                                            </div>
+                                            <div className="flex items-center">
+                                                <div className="w-3 h-3 bg-orange-500 rounded-full mr-1"></div>
+                                                <span>Semicritical</span>
+                                            </div>
+                                            <div className="w-3 h-3 bg-orange-600 rounded-full mr-1"></div>
+                                            <span>Overexploited</span>
+                                            <div className="flex items-center">
+                                                <div className="w-3 h-3 bg-red-600 rounded-full mr-1"></div>
+                                                <span>Critical</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            {/* Alert Distribution */}
+                            <div className="bg-white rounded-xl border border-gray-200 p-6">
+                                <h3 className="text-lg font-semibold text-gray-900 mb-4">Alert Distribution</h3>
+                                <div className="donut-chart-container">
+                                    <div className="relative w-48 h-48">
+                                        <canvas id="alert-distribution-chart"></canvas>
+                                    </div>
+                                </div>
+                                <div className="mt-6 space-y-2">
+                                    <div className="legend-item">
+                                        <div className="legend-dot" style={{ backgroundColor: '#d32f2f' }}></div>
+                                        <span className="text-sm">Critical: {alertDistribution.critical}</span>
+                                    </div>
+                                    <div className="legend-item">
+                                        <div className="legend-dot" style={{ backgroundColor: '#ff5722' }}></div>
+                                        <span className="text-sm">Overexploited: {alertDistribution.overexploited}</span>
+                                    </div>
+                                    <div className="legend-item">
+                                        <div className="legend-dot" style={{ backgroundColor: '#ff9800' }}></div>
+                                        <span className="text-sm">Semicritical: {alertDistribution.semicritical}</span>
+                                    </div>
+                                    <div className="legend-item">
+                                        <div className="legend-dot" style={{ backgroundColor: '#2e7d32' }}></div>
+                                        <span className="text-sm">Safe: {alertDistribution.safe}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        {/* Charts Row */}
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                            {/* National Water Level Trends */}
+                            <div className="bg-white rounded-xl border border-gray-200 p-6">
+                                <h3 className="text-lg font-semibold text-gray-900 mb-4">National Water Level Trends</h3>
+                                <div className="chart-container">
+                                    <canvas id="national-trends-chart"></canvas>
+                                </div>
+                            </div>
+                            
+                            {/* Regional Performance */}
+                            <div className="bg-white rounded-xl border border-gray-200 p-6">
+                                <h3 className="text-lg font-semibold text-gray-900 mb-4">Regional Performance</h3>
+                                <div className="chart-container">
+                                    <canvas id="regional-performance-chart"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                    </main>
+                </div>
+            );
+        };
+        
+        ReactDOM.render(<JalDarpanDashboard />, document.getElementById('dashboard-root'));
+    </script>
+</body>
+</html>

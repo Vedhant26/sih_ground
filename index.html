@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Real-time Groundwater Evaluation System for Government Officials and Farmers">
+    <meta name="theme-color" content="#3b82f6">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Groundwater Monitor">
+    <meta name="msapplication-TileColor" content="#3b82f6">
+    <meta name="msapplication-config" content="/browserconfig.xml">
+    
+    <title>Groundwater Monitoring Dashboard</title>
+    
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="/manifest.json">
+    
+    <!-- Preconnect to external resources -->
+    <link rel="preconnect" href="https://unpkg.com">
+    <link rel="preconnect" href="https://cdn.jsdelivr.net">
+    
+    <!-- Stylesheets -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="styles.css">
+    
+    <!-- Apple Touch Icons -->
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-180x180.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/icon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="/icons/icon-16x16.png">
+    
+    <!-- Scripts -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Performance optimizations -->
+    <link rel="preload" href="styles.css" as="style">
+    <link rel="preload" href="dashboard.js" as="script">
+</head>
+<body>
+    <div class="dashboard-container">
+        <!-- Header -->
+        <header class="dashboard-header">
+            <h1>🌊 Groundwater Monitoring Dashboard</h1>
+            <div class="last-updated">
+                Last Updated: <span id="lastUpdated"></span>
+            </div>
+        </header>
+
+        <!-- Main Dashboard Grid -->
+        <div class="dashboard-grid">
+            <!-- Summary Cards -->
+            <section class="summary-cards">
+                <div class="card current-level">
+                    <div class="card-header">
+                        <h3>Current Water Level</h3>
+                        <span class="status-indicator" id="currentStatus"></span>
+                    </div>
+                    <div class="card-content">
+                        <div class="metric-value" id="currentLevel">--</div>
+                        <div class="metric-unit">meters</div>
+                        <div class="metric-change" id="levelChange">--</div>
+                    </div>
+                </div>
+
+                <div class="card forecast">
+                    <div class="card-header">
+                        <h3>7-Day Forecast</h3>
+                        <span class="forecast-icon">📊</span>
+                    </div>
+                    <div class="card-content">
+                        <div class="forecast-trend" id="forecastTrend">--</div>
+                        <div class="forecast-confidence" id="forecastConfidence">--</div>
+                    </div>
+                </div>
+
+                <div class="card risk-assessment">
+                    <div class="card-header">
+                        <h3>Risk Assessment</h3>
+                        <span class="risk-icon" id="riskIcon">⚠️</span>
+                    </div>
+                    <div class="card-content">
+                        <div class="risk-level" id="riskLevel">--</div>
+                        <div class="risk-factors" id="riskFactors">--</div>
+                    </div>
+                </div>
+
+                <div class="card historical">
+                    <div class="card-header">
+                        <h3>Historical Comparison</h3>
+                        <span class="history-icon">📈</span>
+                    </div>
+                    <div class="card-content">
+                        <div class="comparison-value" id="historicalComparison">--</div>
+                        <div class="comparison-period">vs. last year</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Map View -->
+            <section class="map-section">
+                <div class="section-header">
+                    <h2>Wells Map View</h2>
+                    <div class="map-legend">
+                        <div class="legend-item">
+                            <span class="legend-color normal"></span>
+                            <span>Normal</span>
+                        </div>
+                        <div class="legend-item">
+                            <span class="legend-color low"></span>
+                            <span>Low</span>
+                        </div>
+                        <div class="legend-item">
+                            <span class="legend-color critical"></span>
+                            <span>Critical</span>
+                        </div>
+                    </div>
+                </div>
+                <div id="map" class="map-container"></div>
+                
+                <!-- Well Details Modal -->
+                <div id="wellModal" class="modal">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h3 id="modalWellName">Well Details</h3>
+                            <span class="close">&times;</span>
+                        </div>
+                        <div class="modal-body" id="modalWellDetails">
+                            <!-- Well details will be populated here -->
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Charts Section -->
+            <section class="charts-section">
+                <div class="section-header">
+                    <h2>Water Level Trends</h2>
+                    <div class="chart-controls">
+                        <select id="timeRange">
+                            <option value="7">Last 7 Days</option>
+                            <option value="30">Last 30 Days</option>
+                            <option value="90">Last 3 Months</option>
+                            <option value="365">Last Year</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="chart-container">
+                    <canvas id="waterLevelChart"></canvas>
+                </div>
+            </section>
+
+            <!-- Alerts Panel -->
+            <section class="alerts-panel">
+                <div class="section-header">
+                    <h2>Alerts & Notifications</h2>
+                    <div class="alert-count" id="alertCount">0</div>
+                </div>
+                <div class="alerts-container">
+                    <div class="alert-categories">
+                        <div class="alert-category critical-alerts">
+                            <h4>🔴 Critical Alerts</h4>
+                            <div id="criticalAlerts" class="alert-list">
+                                <!-- Critical alerts will be populated here -->
+                            </div>
+                        </div>
+                        <div class="alert-category predictive-warnings">
+                            <h4>🟡 Predictive Warnings</h4>
+                            <div id="predictiveWarnings" class="alert-list">
+                                <!-- Predictive warnings will be populated here -->
+                            </div>
+                        </div>
+                        <div class="alert-category recommendations">
+                            <h4>💡 Action Recommendations</h4>
+                            <div id="actionRecommendations" class="alert-list">
+                                <!-- Action recommendations will be populated here -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <script src="dashboard.js"></script>
+    
+    <!-- Service Worker Registration -->
+    <script>
+        // Register service worker for PWA functionality
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/sw.js')
+                    .then(registration => {
+                        console.log('SW registered: ', registration);
+                    })
+                    .catch(registrationError => {
+                        console.log('SW registration failed: ', registrationError);
+                    });
+            });
+        }
+        
+        // Add install prompt
+        let deferredPrompt;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            
+            // Show install button if needed
+            const installButton = document.getElementById('install-button');
+            if (installButton) {
+                installButton.style.display = 'block';
+                installButton.addEventListener('click', () => {
+                    deferredPrompt.prompt();
+                    deferredPrompt.userChoice.then((choiceResult) => {
+                        if (choiceResult.outcome === 'accepted') {
+                            console.log('User accepted the install prompt');
+                        }
+                        deferredPrompt = null;
+                    });
+                });
+            }
+        });
+        
+        // Handle app installation
+        window.addEventListener('appinstalled', () => {
+            console.log('PWA was installed');
+            const installButton = document.getElementById('install-button');
+            if (installButton) {
+                installButton.style.display = 'none';
+            }
+        });
+        
+        // Performance monitoring
+        if ('performance' in window) {
+            window.addEventListener('load', () => {
+                setTimeout(() => {
+                    const perfData = performance.getEntriesByType('navigation')[0];
+                    console.log('Page load time:', perfData.loadEventEnd - perfData.loadEventStart);
+                }, 0);
+            });
+        }
+    </script>
+</body>
+</html>
